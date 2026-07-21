@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>StoryCanvas</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -15,6 +16,20 @@
   #app{display:flex;height:100vh;}
   #sidebar{width:280px;border-right:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;}
   #main{flex:1;overflow-y:auto;padding:2rem 2.5rem;}
+
+  @media (max-width: 720px){
+    body{ font-size:17px; }
+    #app{ flex-direction:column; height:auto; min-height:100vh; }
+    #sidebar{ width:100%; max-height:45vh; border-right:none; border-bottom:1px solid var(--border); }
+    #main{ padding:1rem 1.25rem 3rem; }
+    .titlebar input{ font-size:18px; }
+    .page-title{ font-size:22px; }
+    textarea, input.field, .dialogue-row input{ font-size:16px; padding:12px; }
+    .chapter-row input, .spread-row span{ font-size:15px; }
+    .ghost-btn{ padding:10px 12px; font-size:14px; }
+    .icon-btn{ font-size:18px; padding:6px; }
+    .tab{ padding:10px 8px; font-size:14px; }
+  }
   .titlebar{padding:1rem;border-bottom:1px solid var(--border);}
   .titlebar input{width:100%;font-size:16px;font-weight:600;border:none;background:transparent;}
   .meta{font-size:12px;color:var(--text-muted);margin-top:4px;}
