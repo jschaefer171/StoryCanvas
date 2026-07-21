@@ -13,30 +13,42 @@
   }
   *{box-sizing:border-box;}
   body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);}
-  #app{display:flex;height:100vh;}
-  #sidebar{width:280px;border-right:1px solid var(--border);background:var(--panel);display:flex;flex-direction:column;}
+  #app{display:flex;flex-direction:column;height:100vh;}
+  #topbar{display:flex;align-items:center;gap:1rem;padding:.75rem 1rem;border-bottom:1px solid var(--border);background:var(--panel);flex-wrap:wrap;}
+  #topbar .titlebar{flex:1;min-width:180px;padding:0;border:none;}
   #main{flex:1;overflow-y:auto;padding:2rem 2.5rem;}
+  #chapters-panel{border-top:1px solid var(--border);background:var(--panel);flex-shrink:0;}
+  #panel-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;padding:.75rem 1rem;background:transparent;border:none;cursor:pointer;font-size:14px;font-weight:600;color:var(--text-secondary);}
+  #panel-toggle:hover{background:#f2f0ea;}
+  #panel-body{max-height:50vh;overflow-y:auto;display:flex;flex-direction:column;}
+  #chapters-panel.collapsed #panel-body{display:none;}
 
   @media (max-width: 720px){
     body{ font-size:17px; }
-    #app{ flex-direction:column; height:auto; min-height:100vh; }
-    #sidebar{ width:100%; max-height:45vh; border-right:none; border-bottom:1px solid var(--border); }
     #main{ padding:1rem 1.25rem 3rem; }
+    #topbar{ padding:.5rem .75rem; }
     .titlebar input{ font-size:18px; }
     .page-title{ font-size:22px; }
     textarea, input.field, .dialogue-row input{ font-size:16px; padding:12px; }
-    .chapter-row input, .spread-row span{ font-size:15px; }
-    .ghost-btn{ padding:10px 12px; font-size:14px; }
-    .icon-btn{ font-size:18px; padding:6px; }
-    .tab{ padding:10px 8px; font-size:14px; }
+    .chapter-row{ padding:10px 10px; }
+    .chapter-row input{ font-size:16px; }
+    .page-row{ padding:10px 10px; font-size:15px; }
+    .page-row span{ font-size:15px; }
+    .page-row span[style*="11px"]{ font-size:13px !important; }
+    .chapter-row span[style*="11px"]{ font-size:13px !important; }
+    .ghost-btn{ padding:12px 14px; font-size:15px; }
+    .icon-btn{ font-size:20px; padding:8px; }
+    .tab{ padding:12px 8px; font-size:15px; }
+    .meta{ font-size:13px; }
+    #panel-body{ max-height:60vh; }
   }
   .titlebar{padding:1rem;border-bottom:1px solid var(--border);}
   .titlebar input{width:100%;font-size:16px;font-weight:600;border:none;background:transparent;}
   .meta{font-size:12px;color:var(--text-muted);margin-top:4px;}
-  .tabs{display:flex;gap:4px;padding:.5rem;border-bottom:1px solid var(--border);}
+  .tabs{display:flex;gap:4px;}
   .tab{flex:1;text-align:center;font-size:13px;padding:6px 8px;border-radius:var(--radius);border:none;background:transparent;cursor:pointer;color:var(--text-secondary);}
   .tab.active{background:var(--accent-bg);color:var(--accent);font-weight:600;}
-  #tree{flex:1;overflow-y:auto;padding:.5rem;}
+  #tree{overflow-y:auto;padding:.5rem;}
   .chapter-row{display:flex;align-items:center;gap:4px;padding:6px 8px;border-radius:var(--radius);cursor:pointer;}
   .chapter-row:hover, .page-row:hover{background:#f2f0ea;}
   .chapter-row.sel, .page-row.sel{background:var(--accent-bg);}
@@ -84,6 +96,7 @@ let expanded = {[project.chapters[0]?.id]: true};
 let view = "write";
 let saveTimer = null;
 let fileHandle = null;   // File System Access API handle, when supported
+let panelCollapsed = true;
 let dirty = false;       // unsaved-to-disk indicator
 
 function migrate(p){
@@ -180,7 +193,7 @@ function render(){
 
   const app = document.getElementById("app");
   app.innerHTML = `
-    <div id="sidebar">
+    <div id="topbar">
       <div class="titlebar">
         <input id="proj-title" value="${escapeAttr(project.title)}">
         <div class="meta">${totalWords.toLocaleString()} words · ${totalPages} pages · <span id="save-indicator" class="save-indicator">${fileHandle ? (dirty ? "unsaved changes to file" : "saved to file") : "cached in browser only"}</span></div>
@@ -189,19 +202,25 @@ function render(){
         <button class="tab ${view==='write'?'active':''}" id="tab-write">Write</button>
         <button class="tab ${view==='characters'?'active':''}" id="tab-characters">Cast</button>
       </div>
-      <div id="tree"></div>
-      <div id="footer">
-        <button class="ghost-btn" id="open-file" style="justify-content:center;">Open project file…</button>
-        <button class="ghost-btn" id="save-file" style="justify-content:center;">${fileHandle ? "Save" : "Save project file…"}</button>
-        <div style="border-top:1px solid var(--border);margin:2px 0;"></div>
-        <button class="ghost-btn" id="export-txt" style="justify-content:center;">Export manuscript (.txt)</button>
-        <button class="ghost-btn" id="export-pdf" style="justify-content:center;">Export manuscript (.pdf)</button>
-        <input type="file" id="file-input-fallback" accept=".json,.storycanvas.json" style="display:none;">
-      </div>
     </div>
     <div id="main"></div>
+    <div id="chapters-panel" class="${panelCollapsed ? 'collapsed':''}">
+      <button id="panel-toggle">Chapters &amp; files <span>${panelCollapsed ? '▸' : '▾'}</span></button>
+      <div id="panel-body">
+        <div id="tree"></div>
+        <div id="footer">
+          <button class="ghost-btn" id="open-file" style="justify-content:center;">Open project file…</button>
+          <button class="ghost-btn" id="save-file" style="justify-content:center;">${fileHandle ? "Save" : "Save project file…"}</button>
+          <div style="border-top:1px solid var(--border);margin:2px 0;"></div>
+          <button class="ghost-btn" id="export-txt" style="justify-content:center;">Export manuscript (.txt)</button>
+          <button class="ghost-btn" id="export-pdf" style="justify-content:center;">Export manuscript (.pdf)</button>
+          <input type="file" id="file-input-fallback" accept=".json,.storycanvas.json" style="display:none;">
+        </div>
+      </div>
+    </div>
   `;
 
+  document.getElementById("panel-toggle").addEventListener("click", ()=>{ panelCollapsed = !panelCollapsed; render(); });
   document.getElementById("proj-title").addEventListener("input", e=>{ project.title = e.target.value; save(); });
   document.getElementById("tab-write").addEventListener("click", ()=>{ view="write"; render(); });
   document.getElementById("tab-characters").addEventListener("click", ()=>{ view="characters"; render(); });
