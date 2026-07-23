@@ -42,8 +42,10 @@
     .tab{ padding:12px 8px; font-size:15px; }
     .meta{ font-size:13px; }
     #panel-body{ max-height:60vh; }
-    .dialogue-row{ flex-direction:column; gap:6px; }
-    .dialogue-row input:first-child{ width:100%; }
+    .dialogue-row{ flex-wrap:wrap; align-items:flex-start; }
+    .dialogue-row input:first-child{ flex:1 1 auto; width:auto; order:1; }
+    .dialogue-row .icon-btn{ order:2; align-self:center; }
+    .dialogue-row textarea{ order:3; flex:1 1 100%; }
     textarea{ overflow:hidden; resize:none; }
   }
   .titlebar{padding:1rem;border-bottom:1px solid var(--border);}
@@ -76,6 +78,7 @@
   .dialogue-row{display:flex;gap:8px;margin-bottom:6px;}
   .dialogue-row input:first-child{width:120px;flex-shrink:0;}
   .dialogue-row input{border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-family:inherit;font-size:14px;}
+  .dialogue-row textarea{flex:1;border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-family:inherit;font-size:14px;resize:none;overflow:hidden;min-height:38px;line-height:1.4;}
   .wordcount{text-align:right;font-size:13px;color:var(--text-secondary);margin-top:.5rem;}
   .char-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1rem;}
   .char-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;}
@@ -420,14 +423,16 @@ function renderMain(chapter, page){
     row.className = "dialogue-row";
     row.innerHTML = `
       <input value="${escapeAttr(d.speaker)}">
-      <input value="${escapeAttr(d.text)}" style="flex:1;">
+      <textarea rows="1">${escapeHtml(d.text)}</textarea>
       <button class="icon-btn">✕</button>
     `;
-    const inputs = row.querySelectorAll("input");
-    inputs[0].addEventListener("input", e=>{ d.speaker = e.target.value; save(); });
-    inputs[1].addEventListener("input", e=>{ d.text = e.target.value; save(); updateWordcountLabel(page); });
+    const speakerInput = row.querySelector("input");
+    const textArea = row.querySelector("textarea");
+    speakerInput.addEventListener("input", e=>{ d.speaker = e.target.value; save(); });
+    textArea.addEventListener("input", e=>{ d.text = e.target.value; save(); updateWordcountLabel(page); autoGrow(e.target); });
     row.querySelector(".icon-btn").addEventListener("click", ()=>{ page.dialogue = page.dialogue.filter(x=>x.id!==d.id); renderMain(chapter, page); save(); });
     dlist.appendChild(row);
+    autoGrow(textArea);
   });
 }
 
