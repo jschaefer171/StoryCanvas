@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>StoryCanvas</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://unpkg.com/docx@8.2.4/build/index.umd.js"></script>
 <style>
   :root{
     --bg:#faf9f6; --panel:#fff; --border:#e2ddd2; --border-strong:#c9c2b2;
@@ -43,8 +44,8 @@
     .meta{ font-size:13px; }
     #panel-body{ max-height:60vh; }
     .dialogue-row{ flex-wrap:wrap; align-items:flex-start; }
-    .dialogue-row input:first-child{ flex:1 1 auto; width:auto; order:1; }
-    .dialogue-row .icon-btn{ order:2; align-self:center; }
+    .dialogue-row input:first-child{ flex:0 1 140px; width:140px; order:1; }
+    .dialogue-row .icon-btn{ order:2; align-self:center; margin-left:auto; }
     .dialogue-row textarea{ order:3; flex:1 1 100%; }
     textarea{ overflow:hidden; resize:none; }
   }
@@ -224,8 +225,9 @@ function render(){
           <button class="ghost-btn" id="save-file" style="justify-content:center;">${fileHandle ? "Save" : "Save project file…"}</button>
           <div style="border-top:1px solid var(--border);margin:2px 0;"></div>
           <button class="ghost-btn" id="export-txt" style="justify-content:center;">Export manuscript (.txt)</button>
+          <button class="ghost-btn" id="export-docx" style="justify-content:center;">Export for editor (.docx)</button>
           <button class="ghost-btn" id="export-pdf" style="justify-content:center;">Export manuscript (.pdf)</button>
-          <p style="font-size:11px;color:var(--text-muted);text-align:center;margin:2px 0 0;">On phone/tablet, exports and saved project files go to your device's Files/Downloads app.</p>
+          <p style="font-size:11px;color:var(--text-muted);text-align:center;margin:2px 0 0;">On phone/tablet, exports and saved project files go to your device's Files/Downloads app. The .docx export needs an internet connection.</p>
           <input type="file" id="file-input-fallback" accept=".json,.storycanvas.json" style="display:none;">
         </div>
       </div>
@@ -237,6 +239,7 @@ function render(){
   document.getElementById("tab-write").addEventListener("click", ()=>{ view="write"; render(); });
   document.getElementById("tab-characters").addEventListener("click", ()=>{ view="characters"; render(); });
   document.getElementById("export-txt").addEventListener("click", exportTxt);
+  document.getElementById("export-docx").addEventListener("click", exportDocx);
   document.getElementById("export-pdf").addEventListener("click", exportPdf);
   document.getElementById("open-file").addEventListener("click", openFromFile);
   document.getElementById("save-file").addEventListener("click", saveToFile);
@@ -512,43 +515,158 @@ function exportTxt(){
   a.click(); URL.revokeObjectURL(url);
 }
 
+async function exportDocx(){
+  if(!window.docx){ alert("Couldn't load the Word export library — check your internet connection and try again."); return; }
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, PageNumber, Header, Footer } = docx;
+
+  const children = [
+    new Paragraph({ text: project.title, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER, spacing:{after:400} })
+  ];
+
+  project.chapters.forEach((ch, ci)=>{
+    children.push(new Paragraph({
+      text: `Chapter ${ci+1}: ${ch.title}`,
+      heading: HeadingLevel.HEADING_1,
+      pageBreakBefore: ci>0,
+      spacing: { before: 200, after: 300 }
+    }));
+
+    ch.pages.forEach((sp, si)=>{
+      children.push(new Paragraph({
+        text: `Page ${si+1}: ${sp.title}`,
+        heading: HeadingLevel.HEADING_2,
+        spacing: { before: 300, after: 150 }
+      }));
+
+      if(sp.story){
+        children.push(new Paragraph({
+          children: [new TextRun(sp.story)],
+          spacing: { line: 480, after: 200 }
+        }));
+      }
+
+      if(sp.dialogue.length){
+        children.push(new Paragraph({
+          children: [new TextRun({ text: "DIALOGUE", bold: true, size: 18 })],
+          spacing: { before: 100, after: 100 }
+        }));
+        sp.dialogue.forEach(d=>{
+          children.push(new Paragraph({
+            children: [
+              new TextRun({ text: (d.speaker||"Speaker")+": ", bold: true }),
+              new TextRun(d.text)
+            ],
+            spacing: { after: 120 }
+          }));
+        });
+      }
+
+      if(sp.illustration){
+        children.push(new Paragraph({
+          children: [new TextRun({ text: "Illustration: "+sp.illustration, italics: true, color: "555555" })],
+          spacing: { before: 100, after: 100 }
+        }));
+      }
+
+      if(sp.notes){
+        children.push(new Paragraph({
+          children: [new TextRun({ text: "Note: "+sp.notes, italics: true, color: "888888" })],
+          spacing: { before: 50, after: 300 }
+        }));
+      }
+    });
+  });
+
+  const doc = new Document({
+    creator: "StoryCanvas",
+    title: project.title,
+    sections: [{
+      properties: {},
+      headers: { default: new Header({ children: [ new Paragraph({ alignment: AlignmentType.RIGHT, children: [ new TextRun({ text: project.title, size: 16, color: "999999" }) ] }) ] }) },
+      footers: { default: new Footer({ children: [ new Paragraph({ alignment: AlignmentType.CENTER, children: [ new TextRun({ children: [PageNumber.CURRENT] }) ] }) ] }) },
+      children
+    }]
+  });
+
+  try{
+    const blob = await Packer.toBlob(doc);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = (project.title||"manuscript").replace(/\s+/g,"_")+"_manuscript.docx";
+    a.click(); URL.revokeObjectURL(url);
+  }catch(e){
+    alert("Couldn't generate the Word document. Try again, or use the .txt/.pdf export instead.");
+  }
+}
+
 function exportPdf(){
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({unit:"pt", format:"letter"});
-  const marginX = 54, maxWidth = 504;
-  let y = 60;
-  const lineHeight = 16;
+  const marginX = 60, maxWidth = 490, pageWidth = 612;
+  let y = 70;
+  const lineHeight = 18;
+
+  function ensureRoom(extra=0){
+    if(y + extra > 715){ doc.addPage(); y = 70; }
+  }
 
   function addLine(text, opts={}){
     const size = opts.size || 11;
     const bold = opts.bold || false;
-    doc.setFont("times", bold ? "bold" : "normal");
+    const italics = opts.italics || false;
+    const color = opts.color || [30,30,30];
+    doc.setFont("times", bold ? "bold" : (italics ? "italic" : "normal"));
     doc.setFontSize(size);
+    doc.setTextColor(...color);
     const wrapped = doc.splitTextToSize(text, maxWidth);
     wrapped.forEach(w=>{
-      if(y > 730){ doc.addPage(); y = 60; }
+      ensureRoom(lineHeight);
       doc.text(w, marginX, y);
       y += lineHeight;
     });
   }
 
   addLine(project.title, {size:20, bold:true});
-  y += 10;
+  y += 14;
 
   project.chapters.forEach((ch,ci)=>{
+    if(ci>0){ doc.addPage(); y = 70; }
     addLine(`Chapter ${ci+1}: ${ch.title}`, {size:15, bold:true});
-    y += 4;
+    y += 6;
+
     ch.pages.forEach((sp,si)=>{
+      ensureRoom(60);
       addLine(`Page ${si+1}: ${sp.title}`, {size:12, bold:true});
-      if(sp.story) addLine(sp.story);
-      sp.dialogue.forEach(d=> addLine(`${d.speaker||"Speaker"}: ${d.text}`));
-      if(sp.illustration) addLine(`Illustration: ${sp.illustration}`, {size:10});
-      if(sp.notes) addLine(`Notes: ${sp.notes}`, {size:10});
-      const w = wordCount(sp.story) + sp.dialogue.reduce((s,d)=>s+wordCount(d.text),0);
-      addLine(`Word count: ${w}`, {size:9});
-      y += 10;
+      if(sp.story) addLine(sp.story, {size:11});
+      if(sp.dialogue.length){
+        y += 4;
+        addLine("DIALOGUE", {size:9, bold:true, color:[120,120,120]});
+        sp.dialogue.forEach(d=> addLine(`${d.speaker||"Speaker"}: ${d.text}`, {size:11}));
+      }
+      if(sp.illustration){
+        y += 2;
+        addLine(`Illustration: ${sp.illustration}`, {size:10, italics:true, color:[90,90,90]});
+      }
+      if(sp.notes){
+        addLine(`Note: ${sp.notes}`, {size:10, italics:true, color:[130,130,130]});
+      }
+      y += 14;
+      ensureRoom(2);
+      doc.setDrawColor(220,220,220);
+      doc.line(marginX, y-8, marginX+maxWidth, y-8);
     });
   });
+
+  // Running header + page numbers, stamped after content is laid out
+  const totalPages = doc.internal.getNumberOfPages();
+  for(let p=1; p<=totalPages; p++){
+    doc.setPage(p);
+    doc.setFont("times","normal");
+    doc.setFontSize(9);
+    doc.setTextColor(150,150,150);
+    if(p>1) doc.text(project.title, pageWidth-marginX, 40, {align:"right"});
+    doc.text(String(p), pageWidth/2, 770, {align:"center"});
+  }
 
   doc.save((project.title||"manuscript").replace(/\s+/g,"_")+"_manuscript.pdf");
 }
