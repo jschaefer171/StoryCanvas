@@ -44,6 +44,7 @@
     .meta{ font-size:13px; }
     #panel-body{ max-height:60vh; }
     .dialogue-row{ flex-wrap:wrap; align-items:flex-start; }
+    .dialogue-row .drag-handle{ order:0; }
     .dialogue-row input:first-child{ flex:0 1 140px; width:140px; order:1; }
     .dialogue-row .icon-btn{ order:2; align-self:center; margin-left:auto; }
     .dialogue-row textarea{ order:3; flex:1 1 100%; }
@@ -76,7 +77,9 @@
   textarea{resize:vertical;}
   .story-text{font-family:var(--voice);font-size:16px;min-height:110px;}
   .page-title{font-size:20px;font-weight:600;border:none;background:transparent;width:100%;margin-bottom:1rem;}
-  .dialogue-row{display:flex;gap:8px;margin-bottom:6px;}
+  .dialogue-row{display:flex;gap:8px;margin-bottom:6px;align-items:flex-start;}
+  .dialogue-row.dragging{opacity:.5;background:var(--accent-bg);}
+  .dialogue-row .drag-handle{padding-top:8px;}
   .dialogue-row input:first-child{width:120px;flex-shrink:0;}
   .dialogue-row input{border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-family:inherit;font-size:14px;}
   .dialogue-row textarea{flex:1;border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-family:inherit;font-size:14px;resize:none;overflow:hidden;min-height:38px;line-height:1.4;}
@@ -264,28 +267,41 @@ function render(){
 
 let dragState = null;
 
+// Generic pointer-drag reorder helper.
+// list: the array to reorder; rowSelector: sibling row class; onDone: callback after reorder (re-render)
+function startDrag(e, {row, list, id, rowSelector, onDone}){
+  e.preventDefault();
+  row.setPointerCapture(e.pointerId);
+  dragState = {row, list, id, rowSelector, onDone, startY: e.clientY};
+  row.classList.add("dragging");
+  row.style.position = "relative";
+  row.style.zIndex = "10";
+  document.addEventListener("pointermove", onDragMove);
+  document.addEventListener("pointerup", onDragEnd, {once:true});
+}
+
 function onDragMove(e){
   if(!dragState) return;
   e.preventDefault();
   const dy = e.clientY - dragState.startY;
   dragState.row.style.transform = `translateY(${dy}px)`;
   const parent = dragState.row.parentElement;
-  const siblings = [...parent.querySelectorAll(".page-row")].filter(r=>r!==dragState.row);
-  const draggedIdx = dragState.ch.pages.findIndex(p=>p.id===dragState.id);
+  const siblings = [...parent.querySelectorAll(dragState.rowSelector)].filter(r=>r!==dragState.row);
+  const draggedIdx = dragState.list.findIndex(p=>p.id===dragState.id);
   for(const s of siblings){
     const rect = s.getBoundingClientRect();
     const mid = rect.top + rect.height/2;
-    const sIdx = dragState.ch.pages.findIndex(p=>p.id===s.dataset.id);
+    const sIdx = dragState.list.findIndex(p=>p.id===s.dataset.id);
     if(e.clientY < mid && draggedIdx > sIdx){
-      const [moved] = dragState.ch.pages.splice(draggedIdx,1);
-      dragState.ch.pages.splice(sIdx,0,moved);
+      const [moved] = dragState.list.splice(draggedIdx,1);
+      dragState.list.splice(sIdx,0,moved);
       parent.insertBefore(dragState.row, s);
       dragState.startY = e.clientY;
       dragState.row.style.transform = "translateY(0px)";
       break;
     } else if(e.clientY > mid && draggedIdx < sIdx){
-      const [moved] = dragState.ch.pages.splice(draggedIdx,1);
-      dragState.ch.pages.splice(sIdx,0,moved);
+      const [moved] = dragState.list.splice(draggedIdx,1);
+      dragState.list.splice(sIdx,0,moved);
       parent.insertBefore(dragState.row, s.nextSibling);
       dragState.startY = e.clientY;
       dragState.row.style.transform = "translateY(0px)";
@@ -301,9 +317,11 @@ function onDragEnd(){
     dragState.row.style.transform = "";
     dragState.row.style.position = "";
     dragState.row.style.zIndex = "";
+    const onDone = dragState.onDone;
+    dragState = null;
+    save();
+    if(onDone) onDone(); else render();
   }
-  dragState = null;
-  save(); render();
 }
 
 function renderTree(activeChapter){
@@ -343,14 +361,7 @@ function renderTree(activeChapter){
 
         // Pointer-based reordering (mouse + touch) via the grip handle
         srow.querySelector(".drag-handle").addEventListener("pointerdown", e=>{
-          e.preventDefault();
-          srow.setPointerCapture(e.pointerId);
-          dragState = {ch, row: srow, id: sp.id, startY: e.clientY};
-          srow.classList.add("dragging");
-          srow.style.position = "relative";
-          srow.style.zIndex = "10";
-          document.addEventListener("pointermove", onDragMove);
-          document.addEventListener("pointerup", onDragEnd, {once:true});
+          startDrag(e, {row: srow, list: ch.pages, id: sp.id, rowSelector: ".page-row", onDone: render});
         });
 
         wrap.appendChild(srow);
@@ -424,7 +435,9 @@ function renderMain(chapter, page){
   page.dialogue.forEach(d=>{
     const row = document.createElement("div");
     row.className = "dialogue-row";
+    row.dataset.id = d.id;
     row.innerHTML = `
+      <span class="drag-handle">⠿</span>
       <input value="${escapeAttr(d.speaker)}">
       <textarea rows="1">${escapeHtml(d.text)}</textarea>
       <button class="icon-btn">✕</button>
@@ -434,6 +447,9 @@ function renderMain(chapter, page){
     speakerInput.addEventListener("input", e=>{ d.speaker = e.target.value; save(); });
     textArea.addEventListener("input", e=>{ d.text = e.target.value; save(); updateWordcountLabel(page); autoGrow(e.target); });
     row.querySelector(".icon-btn").addEventListener("click", ()=>{ page.dialogue = page.dialogue.filter(x=>x.id!==d.id); renderMain(chapter, page); save(); });
+    row.querySelector(".drag-handle").addEventListener("pointerdown", e=>{
+      startDrag(e, {row, list: page.dialogue, id: d.id, rowSelector: ".dialogue-row", onDone: ()=>renderMain(chapter, page)});
+    });
     dlist.appendChild(row);
     autoGrow(textArea);
   });
