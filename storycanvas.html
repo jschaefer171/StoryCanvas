@@ -503,7 +503,7 @@ function buildManuscriptLines(){
   const lines = [];
   lines.push(project.title, "");
   project.chapters.forEach((ch,ci)=>{
-    lines.push(`CHAPTER ${ci+1}: ${ch.title}`, "=".repeat(40), "");
+    lines.push(ch.title, "=".repeat(40), "");
     ch.pages.forEach((sp,si)=>{
       lines.push(`Page ${si+1}: ${sp.title}`, "-".repeat(30));
       if(sp.story) lines.push("", sp.story);
@@ -541,7 +541,7 @@ async function exportDocx(){
 
   project.chapters.forEach((ch, ci)=>{
     children.push(new Paragraph({
-      text: `Chapter ${ci+1}: ${ch.title}`,
+      text: ch.title,
       heading: HeadingLevel.HEADING_1,
       pageBreakBefore: ci>0,
       spacing: { before: 200, after: 300 }
@@ -647,7 +647,7 @@ function exportPdf(){
 
   project.chapters.forEach((ch,ci)=>{
     if(ci>0){ doc.addPage(); y = 70; }
-    addLine(`Chapter ${ci+1}: ${ch.title}`, {size:15, bold:true});
+    addLine(ch.title, {size:15, bold:true});
     y += 6;
 
     ch.pages.forEach((sp,si)=>{
