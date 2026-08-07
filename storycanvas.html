@@ -64,6 +64,7 @@
   .page-row{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;margin-left:18px;border-radius:var(--radius);font-size:13px;color:var(--text-secondary);background:var(--panel);touch-action:manipulation;}
   .page-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .page-row.dragging{opacity:.5;background:var(--accent-bg);}
+  .chapter-wrap.dragging{opacity:.5;}
   .drag-handle{cursor:grab;touch-action:none;padding:2px 8px;color:var(--text-muted);font-size:14px;flex-shrink:0;user-select:none;}
   .drag-handle:active{cursor:grabbing;}
   .icon-btn{background:none;border:none;cursor:pointer;color:var(--text-muted);padding:2px;font-size:13px;touch-action:manipulation;}
@@ -329,20 +330,26 @@ function renderTree(activeChapter){
   tree.innerHTML = "";
   project.chapters.forEach(ch=>{
     const wrap = document.createElement("div");
+    wrap.className = "chapter-wrap";
+    wrap.dataset.id = ch.id;
     wrap.style.marginBottom = "4px";
 
     const row = document.createElement("div");
     row.className = "chapter-row" + (selected.chapterId===ch.id && !selected.pageId ? " sel":"");
     row.innerHTML = `
+      <span class="drag-handle">⠿</span>
       <span style="cursor:pointer;">${expanded[ch.id]?"▾":"▸"}</span>
       <input value="${escapeAttr(ch.title)}">
       <span style="font-size:11px;color:var(--text-muted);white-space:nowrap;flex-shrink:0;">${chapterWordCount(ch).toLocaleString()}w · ${chapterPageCount(ch)}p</span>
       <button class="icon-btn" title="Delete chapter">✕</button>
     `;
-    row.querySelector("span").addEventListener("click", ()=>{ expanded[ch.id] = !expanded[ch.id]; render(); });
+    row.querySelectorAll("span")[1].addEventListener("click", ()=>{ expanded[ch.id] = !expanded[ch.id]; render(); });
     row.querySelector("input").addEventListener("input", e=>{ ch.title = e.target.value; save(); });
     row.querySelector(".icon-btn").addEventListener("click", ()=>{
       if(project.chapters.length>1){ project.chapters = project.chapters.filter(c=>c.id!==ch.id); render(); }
+    });
+    row.querySelector(".drag-handle").addEventListener("pointerdown", e=>{
+      startDrag(e, {row: wrap, list: project.chapters, id: ch.id, rowSelector: ".chapter-wrap", onDone: render});
     });
     wrap.appendChild(row);
 
